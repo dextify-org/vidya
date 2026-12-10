@@ -1057,7 +1057,9 @@ const VideoPlayer = ({
     const video = videoRef.current;
     if (!video) return;
 
-    if (!video.paused) {
+    // Replacing a transcoded stream pauses the element until it can resume.
+    if (!video.paused || shouldResumeRef.current) {
+      shouldResumeRef.current = false;
       video.pause();
       return;
     }

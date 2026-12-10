@@ -23,7 +23,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderPlayer(otherControls) {
+async function renderPlayer(otherControls, playerProps = {}) {
   const view = render(
     <>
       {otherControls}
@@ -34,10 +34,11 @@ async function renderPlayer(otherControls) {
         subtitles={subtitles}
         videoDuration={duration}
         defvideo="direct"
+        {...playerProps}
       />
     </>
   );
-  await screen.findByText("Direct Play");
+  await screen.findByText(playerProps.defvideo ?? "Direct Play");
   return { ...view, video: view.container.querySelector("video") };
 }
 
@@ -84,6 +85,40 @@ test("the arrows seek in ten-second steps within the lecture", async () => {
   video.currentTime = 57;
   fireEvent.keyDown(document.body, { key: "ArrowRight" });
   expect(video.currentTime).toBeCloseTo(duration - 0.1);
+});
+
+test("Space cancels pending playback while a transcoded seek loads", async () => {
+  axios.get.mockResolvedValue({
+    data: {
+      source: { duration },
+      profiles: [{ id: "720p", kind: "transcode", label: "720p" }],
+    },
+  });
+  const { video } = await renderPlayer(null, {
+    defvideo: "720p",
+    initialVideoProgress: 20,
+  });
+  const paused = vi.spyOn(video, "paused", "get").mockReturnValue(false);
+  const readyState = vi
+    .spyOn(video, "readyState", "get")
+    .mockReturnValue(HTMLMediaElement.HAVE_METADATA);
+  const play = vi.spyOn(video, "play").mockResolvedValue();
+  vi.spyOn(video, "pause").mockImplementation(() => {});
+
+  // Rewinding before the stream's current offset starts a replacement stream.
+  expect(video.getAttribute("src")).toContain("start=20.00");
+  fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+  expect(video.getAttribute("src")).toContain("start=10.00");
+  paused.mockReturnValue(true);
+  readyState.mockReturnValue(HTMLMediaElement.HAVE_NOTHING);
+
+  expect(fireEvent.keyDown(document.body, { key: " " })).toBe(false);
+  readyState.mockReturnValue(HTMLMediaElement.HAVE_FUTURE_DATA);
+  fireEvent.canPlay(video);
+  expect(play).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.body, { key: " " });
+  expect(play).toHaveBeenCalledTimes(1);
 });
 
 test("seeking waits for media metadata", async () => {
