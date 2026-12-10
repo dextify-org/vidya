@@ -1057,17 +1057,17 @@ const VideoPlayer = ({
     const video = videoRef.current;
     if (!video) return;
 
-    if (state.isPlaying) {
+    // Replacing a transcoded stream pauses the element until it can resume.
+    if (!video.paused || shouldResumeRef.current) {
+      shouldResumeRef.current = false;
       video.pause();
-    } else {
-      video.play();
+      return;
     }
 
-    setState((prev) => ({
-      ...prev,
-      isPlaying: !prev.isPlaying,
-    }));
-  }, [state.isPlaying]);
+    video.play().catch((error) => {
+      if (error.name !== "AbortError") console.log("Play failed:", error);
+    });
+  }, []);
 
   const handleMouseMove = useCallback(() => {
     setState((prev) => ({
@@ -1112,6 +1112,50 @@ const VideoPlayer = ({
     const current = sourceOffsetRef.current + video.currentTime;
     handleSeek(Math.max(current - 10, 0));
   }, [handleSeek]);
+
+  useEffect(() => {
+    const shortcuts = new Map([
+      [" ", handlePlayPause],
+      ["ArrowLeft", handleSkipBackward],
+      ["ArrowRight", handleSkipForward],
+    ]);
+
+    const handleKeyDown = (event) => {
+      const action = shortcuts.get(event.key);
+      if (
+        !action ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          'input, textarea, select, button, a[href], summary, [tabindex], [contenteditable]:not([contenteditable="false"])'
+        )
+      ) {
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video?.getAttribute("src") || video.error) return;
+      if (event.key !== " " && video.readyState < HTMLMediaElement.HAVE_METADATA) {
+        return;
+      }
+
+      event.preventDefault();
+      if (!event.repeat) action();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [handlePlayPause, handleSkipBackward, handleSkipForward]);
 
   const handleVolumeChange = useCallback((newVolume) => {
     const video = videoRef.current;
