@@ -41,6 +41,12 @@ VIDYA is a self-hosted media server built specifically for video lectures and ed
 - **Self-Hosted** — Your data stays on your machine, no cloud dependencies
 - **Cross-Platform Clients** — Access your content from any device
 
+### Video Playback Shortcuts
+
+On a video lecture page, press **Space** to pause or resume, **←** to rewind
+10 seconds, or **→** to skip forward 10 seconds. When an input or another
+keyboard control has focus, the keys work as usual for that control.
+
 ### Tech Stack
 
 | Component            | Technology                            |
