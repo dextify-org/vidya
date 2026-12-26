@@ -5,7 +5,14 @@ import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import session from "express-session";
 import sessionConnect from "connect-session-sequelize";
-import { User, Server } from "./models/index.js";
+import {
+  User,
+  Server,
+  CourseFolder,
+  Course,
+  Section,
+  Lecture,
+} from "./models/index.js";
 import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
 import driveRoutes from "./routes/drive.js";
@@ -117,11 +124,27 @@ const ensureServerScanColumns = async () => {
   }
 };
 
+const ensureSourceIdColumns = async () => {
+  const queryInterface = sequelize.getQueryInterface();
+
+  for (const model of [CourseFolder, Course, Section, Lecture]) {
+    const table = model.getTableName();
+    const description = await queryInterface.describeTable(table);
+    if (!description.sourceId) {
+      await queryInterface.addColumn(table, "sourceId", {
+        type: DataTypes.STRING,
+      });
+      console.log(`Added ${table}.sourceId column`);
+    }
+  }
+};
+
 const syncdb = async () => {
   await sequelize.sync({ logging: false });
   console.log("Database & tables created!");
   await ensureUserPreferences();
   await ensureServerScanColumns();
+  await ensureSourceIdColumns();
   const [server] = await Server.findOrCreate({
     where: { name: "VIDYA" },
     defaults: { name: "VIDYA" },

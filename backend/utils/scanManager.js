@@ -2,6 +2,7 @@ import path from "path";
 import { CourseFolder, Server } from "../models/index.js";
 import {
   normalizePath,
+  reconcileCourseFolder,
   scanForDirectory,
   syncCourseDirectory,
 } from "../controllers/courseController.js";
@@ -218,6 +219,7 @@ const collectScanJobs = async () => {
   for (const folder of folders) {
     try {
       const directories = await scanForDirectory(folder.directory);
+      await reconcileCourseFolder(folder, directories);
       for (const directory of directories) {
         jobs.push({
           folderId: folder.id,
@@ -225,7 +227,7 @@ const collectScanJobs = async () => {
         });
       }
     } catch (error) {
-      console.error(`[scan] unable to read ${folder.directory}:`, error.message);
+      console.error(`[scan] unable to process ${folder.directory}:`, error.message);
     }
   }
 

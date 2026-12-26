@@ -2,7 +2,6 @@ import path from "path";
 import os from "os";
 import fs, { promises as fsp } from "fs";
 import { exec } from "child_process";
-import { v4 as uuidv4 } from "uuid";
 import {
   Server,
   User,
@@ -11,40 +10,16 @@ import {
   Section,
   Course,
   PathFile,
+  TagsAndBookmark,
 } from "../models/index.js";
 import { ffprobePath } from "../utils/transcode.js";
 import { toSafeUser } from "../security/user.js";
+import {
+  getSourceId,
+  matchSources,
+  hasMostNames,
+} from "../utils/sourceMatch.js";
 const isWindows = os.platform() === "win32";
-const pathCache = {
-  entries: new Map(),
-  reset() {
-    this.entries = new Map();
-  },
-  async getPathId(filePath) {
-    const existingPathFile = await PathFile.findOne({
-      where: { path: filePath },
-    });
-
-    if (existingPathFile) {
-      this.entries.set(filePath, existingPathFile.id);
-      return existingPathFile.id;
-    }
-
-    if (this.entries.has(filePath)) {
-      return this.entries.get(filePath);
-    }
-
-    const newId = uuidv4();
-    this.entries.set(filePath, newId);
-    return newId;
-  },
-  getAllEntries() {
-    return Array.from(this.entries.entries()).map(([path, id]) => ({
-      id: id,
-      path: path,
-    }));
-  },
-};
 const durationCache = {
   cache: new Map(),
   async initialize() {
@@ -148,6 +123,81 @@ const groupFiles = (files) => {
     }
   });
   return groups;
+};
+
+const listDirectories = (directory) =>
+  naturalSort(
+    fs
+      .readdirSync(directory)
+      .filter((f) => fs.statSync(path.join(directory, f)).isDirectory()),
+  );
+
+const listLectureGroups = (sectionPath) =>
+  Array.from(groupFiles(naturalSort(fs.readdirSync(sectionPath)))).filter(
+    ([, group]) => group.main,
+  );
+
+const toSourceEntry = (directory, name) => ({
+  name,
+  path: path.join(directory, name),
+  sourceId: getSourceId(path.join(directory, name)),
+});
+
+const isSameName = (record, entry) => record.originalName === entry.name;
+
+const matchSections = (sections, entries) =>
+  matchSources(sections, entries, isSameName, [
+    (section, entry) =>
+      hasMostNames(
+        section.lectures.map((lecture) => lecture.originalName),
+        fs.readdirSync(entry.path),
+      ),
+  ]);
+
+const matchLectures = (lectures, entries) => {
+  const isSameType = (lecture, entry) =>
+    path.extname(lecture.originalName).toLowerCase() ===
+    path.extname(entry.name).toLowerCase();
+
+  return matchSources(lectures, entries, isSameName, [
+    (lecture, entry) =>
+      isSameType(lecture, entry) &&
+      lecture.cleanedName === cleanName(entry.name),
+    (lecture, entry) =>
+      isSameType(lecture, entry) &&
+      lecture.order === parseBaseNumber(entry.name),
+  ]);
+};
+
+// Keeps the PathFile id of an attachment stable when its file was renamed.
+const resolvePathId = async (filePath, previousId) => {
+  const pathFile =
+    (previousId && (await PathFile.findByPk(previousId))) ||
+    (await PathFile.create({ path: filePath }));
+
+  if (pathFile.path !== filePath) await pathFile.update({ path: filePath });
+  return pathFile.id;
+};
+
+// Maps each attachment file to the id it was stored under before the scan.
+const matchAttachmentIds = (previousItems, files) => {
+  const previous = (previousItems || []).filter((item) => item.pathId);
+  const isSameType = (item, entry) =>
+    item.type === path.extname(entry.name).replace(".", "");
+  const matches = matchSources(
+    previous,
+    files.map((name) => ({ name })),
+    isSameName,
+    [
+      (item, entry) =>
+        isSameType(item, entry) && item.cleanedName === cleanName(entry.name),
+      isSameType,
+    ],
+  );
+
+  return new Map(
+    Array.from(matches, ([item, entry]) => [entry.name, item.pathId]),
+  );
 };
 
 const getVideoDurations = async (filePaths) => {
@@ -258,11 +308,18 @@ const collectPathIdsForSection = async (sectionId) => {
   return Array.from(pathIds);
 };
 
+// Bookmarks and tags reference lectures by id without a foreign key.
+const removeBookmarks = async (lectures = []) => {
+  if (lectures.length === 0) return;
+  await TagsAndBookmark.destroy({
+    where: { lectureId: lectures.map((lecture) => lecture.id) },
+  });
+};
+
 const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
-  pathCache.reset();
   await durationCache.initialize();
 
-  const usedPathIds = new Set();
+  const stalePathIds = new Set();
   const directory = normalizePath(coursedirectory);
 
   if (!fs.existsSync(directory)) {
@@ -280,95 +337,84 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
       originalName: path.basename(directory),
       cleanedName: cleanNameCourse(path.basename(directory)),
       directory,
+      sourceId: getSourceId(directory),
       duration: 0,
       CourseFolderId: courseFolderId,
     });
     console.log("new course created");
   }
 
-  const currentSectionDirs = new Set(
-    naturalSort(
-      fs
-        .readdirSync(directory)
-        .filter((f) => fs.statSync(path.join(directory, f)).isDirectory()),
-    ),
+  const sectionEntries = listDirectories(directory).map((name) =>
+    toSourceEntry(directory, name),
   );
 
   const existingSections = await Section.findAll({
     where: { CourseId: course.id },
     include: [{ model: Lecture, as: "lectures" }],
   });
+  const matchedSections = matchSections(existingSections, sectionEntries);
 
   for (const section of existingSections) {
-    const sectionPath = path.join(directory, section.originalName);
-    if (!currentSectionDirs.has(section.originalName)) {
-      const pathIdsToDelete = await collectPathIdsForSection(section.id);
+    if (matchedSections.has(section)) continue;
 
-      await section.destroy();
-      console.log(`Deleted section: ${section.cleanedName}`);
-
-      for (const pathId of pathIdsToDelete) {
-        usedPathIds.add(pathId);
-      }
-
-      continue;
-    }
-
-    const files = naturalSort(fs.readdirSync(sectionPath));
-    const fileGroups = groupFiles(files);
-    const validLectureFiles = new Set(
-      Array.from(fileGroups.values())
-        .filter((group) => group.main)
-        .map((group) => group.main),
-    );
-
-    for (const lecture of section.lectures) {
-      const lectureName = path.basename(lecture.path || "");
-      if (!validLectureFiles.has(lectureName)) {
-        const pathIdsToDelete = collectPathIdsForLecture(lecture);
-
-        await lecture.destroy();
-        console.log(`Deleted lecture: ${lecture.cleanedName}`);
-
-        for (const pathId of pathIdsToDelete) {
-          usedPathIds.add(pathId);
-        }
-      }
-    }
-
-    await updateSectionDuration(section.id);
+    const pathIds = await collectPathIdsForSection(section.id);
+    await removeBookmarks(section.lectures);
+    await section.destroy();
+    console.log(`Deleted section: ${section.cleanedName}`);
+    pathIds.forEach((id) => stalePathIds.add(id));
   }
 
-  const videoFilesToProcess = [];
-  const lecturesToCreate = [];
-  const lectureUpdates = [];
+  const sectionsByName = new Map(
+    Array.from(matchedSections, ([section, entry]) => [entry.name, section]),
+  );
 
-  for (const sectionDir of currentSectionDirs) {
-    const sectionPath = path.join(directory, sectionDir);
-    let section = await Section.findOne({
-      where: {
-        CourseId: course.id,
-        originalName: sectionDir,
-      },
-    });
+  const activePathIds = new Set();
+  const lectureRecords = [];
 
-    if (!section) {
+  for (const sectionEntry of sectionEntries) {
+    const { name: sectionDir, path: sectionPath } = sectionEntry;
+    const sectionAttributes = {
+      originalName: sectionDir,
+      cleanedName: cleanName(sectionDir),
+      sourceId: sectionEntry.sourceId,
+      order: parseBaseNumber(sectionDir) || 0,
+    };
+    let section = sectionsByName.get(sectionDir);
+
+    if (section) {
+      await section.update(sectionAttributes);
+    } else {
       section = await Section.create({
-        originalName: sectionDir,
-        cleanedName: cleanName(sectionDir),
-        order: parseBaseNumber(sectionDir) || 0,
+        ...sectionAttributes,
         CourseId: course.id,
         duration: 0,
       });
     }
 
-    const files = naturalSort(fs.readdirSync(sectionPath));
-    const fileGroups = groupFiles(files);
+    const lectureGroups = listLectureGroups(sectionPath);
+    const existingLectures = section.lectures || [];
+    const matchedLectures = matchLectures(
+      existingLectures,
+      lectureGroups.map(([, group]) => toSourceEntry(sectionPath, group.main)),
+    );
 
-    for (const [base, group] of fileGroups) {
+    for (const lecture of existingLectures) {
+      if (matchedLectures.has(lecture)) continue;
+
+      await removeBookmarks([lecture]);
+      await lecture.destroy();
+      console.log(`Deleted lecture: ${lecture.cleanedName}`);
+      collectPathIdsForLecture(lecture).forEach((id) => stalePathIds.add(id));
+    }
+
+    const lecturesByName = new Map(
+      Array.from(matchedLectures, ([lecture, entry]) => [entry.name, lecture]),
+    );
+
+    for (const [base, group] of lectureGroups) {
       if (
-        !group.main ||
-        (group.subtitles.length > 0 && !VIDEO_EXT.has(path.extname(group.main)))
+        group.subtitles.length > 0 &&
+        !VIDEO_EXT.has(path.extname(group.main).toLowerCase())
       ) {
         continue;
       }
@@ -381,23 +427,29 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
         : path.extname(mainFile).replace(".", "");
       const filePath = path.join(sectionPath, mainFile);
 
-      let lecture = await Lecture.findOne({
-        where: {
-          SectionId: section.id,
-          originalName: mainFile,
-        },
-      });
+      const lecture = lecturesByName.get(mainFile);
+      const previousPathIds = lecture ? collectPathIdsForLecture(lecture) : [];
+      const attributes = {
+        originalName: mainFile,
+        cleanedName: cleanName(mainFile),
+        sourceId: getSourceId(filePath),
+        order: base,
+        type: lectureType,
+        path: filePath,
+      };
 
-      const content = group.contents.map(async (f) => {
-        const contentPath = path.join(sectionPath, f);
-        const contentPathId = await pathCache.getPathId(contentPath);
-        return {
+      const contentIds = matchAttachmentIds(lecture?.content, group.contents);
+      const content = await Promise.all(
+        group.contents.map(async (f) => ({
           type: path.extname(f).replace(".", ""),
-          pathId: contentPathId,
+          pathId: await resolvePathId(
+            path.join(sectionPath, f),
+            contentIds.get(f),
+          ),
           originalName: f,
           cleanedName: cleanName(f),
-        };
-      });
+        })),
+      );
 
       const languageMap = {
         afrikaans: "af",
@@ -516,10 +568,17 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
         "simplified chinese": "zh",
       };
 
+      const subtitleIds = matchAttachmentIds(
+        lecture?.subtitles,
+        group.subtitles,
+      );
       const subtitles = await Promise.all(
         group.subtitles.map(async (f) => {
           const subtitlePath = path.join(sectionPath, f);
-          const subtitlePathId = await pathCache.getPathId(subtitlePath);
+          const subtitlePathId = await resolvePathId(
+            subtitlePath,
+            subtitleIds.get(f),
+          );
 
           const langMatch = f.match(
             /(?:[\s_\-]+)([A-Za-z\s]+)(?=\.[a-z]{3}$)/i,
@@ -553,90 +612,31 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
           };
         }),
       );
-      const resolvedContent = await Promise.all(content);
-      if (isVideo) {
-        videoFilesToProcess.push({
-          sectionId: section.id,
-          sectionPath,
-          filePath,
-          mainFile,
-          base,
-          lectureType,
-          content,
-          subtitles,
-          lecture,
-        });
-      } else {
-        if (!lecture) {
-          lecturesToCreate.push({
-            originalName: mainFile,
-            cleanedName: cleanName(mainFile),
-            order: base,
-            type: lectureType,
-            path: filePath,
-            content: content,
-            subtitles: subtitles,
-            SectionId: section.id,
-            duration: 0,
-          });
-        } else {
-          lectureUpdates.push({
-            id: lecture.id,
-            order: base,
-            duration: 0,
-            path: filePath,
-            content: content,
-            subtitles: subtitles,
-          });
-        }
-      }
-    }
 
-    const newOrder = parseBaseNumber(sectionDir) || 0;
-    if (section.order !== newOrder) {
-      await section.update({ order: newOrder });
+      previousPathIds.forEach((id) => stalePathIds.add(id));
+      [...content, ...subtitles].forEach((item) =>
+        activePathIds.add(item.pathId),
+      );
+      lectureRecords.push({
+        lecture,
+        attributes: { ...attributes, content, subtitles },
+        sectionId: section.id,
+        filePath: isVideo ? filePath : null,
+      });
     }
   }
 
-  if (videoFilesToProcess.length > 0) {
-    const videoFilePaths = videoFilesToProcess.map((v) => v.filePath);
-    const durationResults = await getVideoDurations(videoFilePaths);
+  const durations = await getVideoDurations(
+    lectureRecords.map((record) => record.filePath).filter(Boolean),
+  );
 
-    for (const videoInfo of videoFilesToProcess) {
-      const {
-        sectionId,
-        filePath,
-        mainFile,
-        base,
-        lectureType,
-        content,
-        subtitles,
-        lecture,
-      } = videoInfo;
-      const duration = durationResults[filePath] || 0;
-
-      if (!lecture) {
-        lecturesToCreate.push({
-          originalName: mainFile,
-          cleanedName: cleanName(mainFile),
-          order: base,
-          type: lectureType,
-          path: filePath,
-          content: content,
-          subtitles: subtitles,
-          SectionId: sectionId,
-          duration,
-        });
-      } else {
-        lectureUpdates.push({
-          id: lecture.id,
-          order: base,
-          duration,
-          path: filePath,
-          content: content,
-          subtitles: subtitles,
-        });
-      }
+  const lecturesToCreate = [];
+  for (const { lecture, attributes, sectionId, filePath } of lectureRecords) {
+    const values = { ...attributes, duration: durations[filePath] || 0 };
+    if (lecture) {
+      await lecture.update(values);
+    } else {
+      lecturesToCreate.push({ ...values, SectionId: sectionId });
     }
   }
 
@@ -644,48 +644,11 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
     await Lecture.bulkCreate(lecturesToCreate);
   }
 
-  if (lectureUpdates.length > 0) {
-    for (const update of lectureUpdates) {
-      await Lecture.update(
-        {
-          order: update.order,
-          duration: update.duration,
-          path: update.path,
-          content: update.content,
-          subtitles: update.subtitles,
-        },
-        { where: { id: update.id } },
-      );
-    }
-  }
-
-  const pathEntries = pathCache.getAllEntries();
-
-  if (pathEntries.length > 0) {
-    const existingPaths = await PathFile.findAll({
-      where: {
-        path: pathEntries.map((entry) => entry.path),
-      },
-      attributes: ["path"],
-    });
-
-    const existingPathSet = new Set(existingPaths.map((p) => p.path));
-
-    const newPathEntries = pathEntries.filter(
-      (entry) => !existingPathSet.has(entry.path),
-    );
-
-    if (newPathEntries.length > 0) {
-      await PathFile.bulkCreate(newPathEntries);
-    }
-  }
-
-  if (usedPathIds.size > 0) {
-    await PathFile.destroy({
-      where: {
-        id: Array.from(usedPathIds),
-      },
-    });
+  const unusedPathIds = [...stalePathIds].filter(
+    (id) => !activePathIds.has(id),
+  );
+  if (unusedPathIds.length > 0) {
+    await PathFile.destroy({ where: { id: unusedPathIds } });
   }
 
   const sections = await Section.findAll({
@@ -702,14 +665,89 @@ const syncCourseDirectory = async (coursedirectory, courseFolderId) => {
 };
 
 const scanForDirectory = async (directory) =>
-  new Set(
-    naturalSort(
-      fs
-        .readdirSync(directory)
-        .filter((f) => fs.statSync(path.join(directory, f)).isDirectory())
-        .map((f) => path.join(directory, f)),
-    ),
+  new Set(listDirectories(directory).map((f) => path.join(directory, f)));
+
+const listLecturePaths = (directory) =>
+  listDirectories(directory).flatMap((section) =>
+    fs
+      .readdirSync(path.join(directory, section))
+      .map((file) => path.join(section, file)),
   );
+
+// Follows renamed course folders and removes courses whose folder is gone.
+const reconcileCourseFolder = async (folder, directories) => {
+  const entries = Array.from(directories, (directory) => ({
+    name: path.basename(directory),
+    path: normalizePath(directory),
+    sourceId: getSourceId(directory),
+  }));
+  const courses = await Course.findAll({
+    where: { CourseFolderId: folder.id },
+    include: [
+      {
+        model: Section,
+        as: "sections",
+        attributes: ["id"],
+        include: [{ model: Lecture, as: "lectures", attributes: ["path"] }],
+      },
+    ],
+  });
+
+  const matches = matchSources(
+    courses,
+    entries,
+    (course, entry) => course.directory === entry.path,
+    [
+      (course, entry) =>
+        hasMostNames(
+          course.sections.flatMap((section) =>
+            section.lectures.map((lecture) =>
+              path.relative(course.directory, lecture.path || ""),
+            ),
+          ),
+          listLecturePaths(entry.path),
+        ),
+    ],
+  );
+
+  for (const [course, entry] of matches) {
+    const changes = { sourceId: entry.sourceId };
+    if (course.directory !== entry.path) {
+      changes.directory = entry.path;
+      changes.originalName = entry.name;
+      // Keep a title that was edited by an admin.
+      if (course.cleanedName === cleanNameCourse(course.originalName)) {
+        changes.cleanedName = cleanNameCourse(entry.name);
+      }
+      console.log(`Renamed course: ${course.originalName} -> ${entry.name}`);
+    }
+    await course.update(changes);
+  }
+
+  // An unmounted drive leaves an empty folder with a different identity behind.
+  // Never treat that as every course having been deleted.
+  const folderSourceId = getSourceId(folder.directory);
+  const missing = courses.filter((course) => !matches.has(course));
+  if (
+    missing.length > 0 &&
+    matches.size === 0 &&
+    (!folderSourceId || folder.sourceId !== folderSourceId)
+  ) {
+    console.warn(
+      `[scan] no known courses found in ${folder.directory}, keeping existing records`,
+    );
+    return;
+  }
+
+  for (const course of missing) {
+    await deleteCourse(course.id);
+    console.log(`Deleted course: ${course.cleanedName}`);
+  }
+  if (folder.sourceId !== folderSourceId) {
+    await folder.update({ sourceId: folderSourceId });
+  }
+};
+
 const collectPathIdsForCourse = async (courseId) => {
   const sections = await Section.findAll({
     where: { CourseId: courseId },
@@ -750,6 +788,7 @@ const deleteCourse = async (courseId) => {
 
   const course = await Course.findByPk(courseId);
   if (course) {
+    await TagsAndBookmark.destroy({ where: { courseId } });
     await course.destroy();
   }
 
@@ -779,6 +818,7 @@ const register = async (req, res) => {
         const stats = await fsp.stat(folder);
         return {
           directory: normalizePath(folder),
+          sourceId: getSourceId(folder),
           lastModified: stats.mtime,
           lastChecked: new Date(),
         };
@@ -818,6 +858,7 @@ const addCourseFolder = async (req, res) => {
         const stats = await fsp.stat(folder);
         return {
           directory: normalizePath(folder),
+          sourceId: getSourceId(folder),
           lastModified: stats.mtime,
           lastChecked: new Date(),
         };
@@ -868,5 +909,6 @@ export {
   deleteFolder,
   normalizePath,
   scanForDirectory,
+  reconcileCourseFolder,
   syncCourseDirectory,
 };

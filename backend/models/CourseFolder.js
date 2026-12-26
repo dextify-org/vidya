@@ -20,6 +20,7 @@ const CourseFolder = sequelize.define("CourseFolder", {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW,
   },
+  sourceId: DataTypes.STRING,
 });
 
 export default CourseFolder;

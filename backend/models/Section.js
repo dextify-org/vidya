@@ -12,6 +12,7 @@ const Section = sequelize.define("Section", {
   cleanedName: DataTypes.STRING,
   order: DataTypes.FLOAT,
   duration: DataTypes.FLOAT,
+  sourceId: DataTypes.STRING,
 });
 
 export default Section;
