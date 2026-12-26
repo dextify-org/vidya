@@ -19,7 +19,8 @@ const isRunnable = (binary) => {
     });
     return true;
   } catch (error) {
-    return false;
+    // The first start can be slow, e.g. while an antivirus scans the binary.
+    return error.code === "ETIMEDOUT";
   }
 };
 
