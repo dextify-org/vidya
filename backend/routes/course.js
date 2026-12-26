@@ -30,21 +30,27 @@ import {
 } from "../utils/hlsSession.js";
 const router = Router();
 const videoQualityPattern = /^(direct|auto|original|\d{3,4}p)$/;
+const readSubtitle = async (filePath) => {
+  const content = await fsp.readFile(filePath, "utf8");
+  return content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+};
+
 const convertSRTToWebVTT = (srtContent) => {
   return [
-    "WEBVTT\n",
+    "WEBVTT",
     ...srtContent
       .trim()
-      .replace(/\r\n/g, "\n")
       .split(/\n{2,}/)
       .map((cue) => {
         const lines = cue.split("\n").filter((l) => l.trim());
-        if (lines.length < 3) return null;
-        const timecode = lines[1]
-          .replace(/,/g, ".")
-          .replace(/(\d+:\d+:\d+).(\d+)/g, "$1.$2")
-          .replace(/ /g, "");
-        return `${timecode}\n${lines.slice(2).join("\n")}`;
+        const timingIndex = lines.findIndex((line) => line.includes("-->"));
+        const text = lines.slice(timingIndex + 1);
+        if (timingIndex === -1 || text.length === 0) return null;
+        const timecode = lines[timingIndex]
+          .split("-->")
+          .map((value) => value.trim().replace(",", "."))
+          .join(" --> ");
+        return `${timecode}\n${text.join("\n")}`;
       })
       .filter(Boolean),
   ].join("\n\n");
@@ -605,7 +611,7 @@ router.get(
     }
   }
 );
-router.get("/subtitle/:subtitleId", async (req, res) => {
+router.get("/subtitle/:subtitleId", verifyQueryToken, isAuthenticated, async (req, res) => {
   try {
     const { subtitleId } = req.params;
     const subtitle = await PathFile.findByPk(subtitleId);
@@ -623,14 +629,10 @@ router.get("/subtitle/:subtitleId", async (req, res) => {
     const offset = Math.max(0, parseFloat(req.query.start) || 0);
 
     res.setHeader("Content-Type", "text/vtt");
-    if (fileExtension === ".srt") {
-      const srtContent = await fsp.readFile(filePath, "utf8");
-      const webVTTContent = convertSRTToWebVTT(srtContent);
-      res.send(shiftWebVTT(webVTTContent, offset));
-    } else {
-      const vttContent = await fsp.readFile(filePath, "utf8");
-      res.send(shiftWebVTT(vttContent, offset));
-    }
+    const content = await readSubtitle(filePath);
+    const webVTTContent =
+      fileExtension === ".srt" ? convertSRTToWebVTT(content) : content;
+    res.send(shiftWebVTT(webVTTContent, offset));
   } catch (error) {
     console.error("Error downloading file:", error);
     res.status(500).send("Internal server error");
@@ -650,7 +652,7 @@ router.post(
       res.status(201).send("Lecture Progress Updated");
     } catch (error) {
       console.error(error);
-      res.status(500);
+      res.status(500).send("Internal server error");
     }
   }
 );
@@ -668,7 +670,7 @@ router.post(
       res.status(201).send("Lecture Progress Updated");
     } catch (error) {
       console.error(error);
-      res.status(500);
+      res.status(500).send("Internal server error");
     }
   }
 );
@@ -684,7 +686,7 @@ router.post("/progress/courseprogress", isAuthenticated, async (req, res) => {
     res.status(201).send("Course Progress Updated");
   } catch (error) {
     console.error(error);
-    res.status(500);
+    res.status(500).send("Internal server error");
   }
 });
 router.post("/pin", isAuthenticated, async (req, res) => {
@@ -712,7 +714,7 @@ router.post("/progress/watchtime", isAuthenticated, async (req, res) => {
     res.status(201).send("Lecture Progress Updated");
   } catch (error) {
     console.error(error);
-    res.status(500);
+    res.status(500).send("Internal server error");
   }
 });
 router.post("/subtitle/preference", isAuthenticated, async (req, res) => {
