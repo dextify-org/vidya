@@ -222,3 +222,28 @@ test("renaming keeps a title that was edited by an admin", async () => {
   assert.equal(course.originalName, "Omega");
   assert.equal(course.cleanedName, "My Title");
 });
+
+test("an attachment that sorts before the video is kept", async () => {
+  write("Delta/1 Start/1 A note.txt");
+  write("Delta/1 Start/1 Video.mp4");
+  write("Delta/1 Start/1 Zip.zip");
+  await scan();
+
+  const lecture = await findLecture("1 Video.mp4");
+  assert.equal(lecture.type, "video");
+  assert.deepEqual(
+    lecture.content.map((item) => item.originalName),
+    ["1 A note.txt", "1 Zip.zip"],
+  );
+});
+
+test("file names are never run as shell commands", async () => {
+  const marker = path.join(root, "pwned");
+  // A slash cannot be part of a file name, so the path comes from a variable.
+  process.env.VIDYA_TEST_MARKER = marker;
+  write('Delta/1 Start/1 $(touch "$VIDYA_TEST_MARKER").mp4'.replace(/"/g, ""));
+  await scan();
+
+  assert.ok(await findLecture("1 $(touch $VIDYA_TEST_MARKER).mp4"));
+  assert.equal(fs.existsSync(marker), false);
+});

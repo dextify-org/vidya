@@ -2575,9 +2575,15 @@ video::-moz-media-controls {
   border-radius: 0.5rem;
   padding: 1rem;
   right: 0%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.content-item {
   display: flex;
   align-items: center;
-  gap: 5%;
+  gap: 0.5rem;
 }
 .content-arrow {
   width: 1rem;

@@ -1,7 +1,7 @@
 import path from "path";
 import os from "os";
 import fs, { promises as fsp } from "fs";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import {
   Server,
   User,
@@ -113,6 +113,13 @@ const groupFiles = (files) => {
     const ext = path.extname(file).toLowerCase();
     const group = groups.get(base);
     if (VIDEO_EXT.has(ext)) {
+      // An attachment that sorts before the video is not the lecture itself.
+      if (
+        group.main &&
+        !VIDEO_EXT.has(path.extname(group.main).toLowerCase())
+      ) {
+        group.contents.unshift(group.main);
+      }
       group.main = file;
     } else if (SUB_EXT.has(ext)) {
       group.subtitles.push(file);
@@ -221,8 +228,17 @@ const getVideoDurations = async (filePaths) => {
     const chunk = filesToProcess.slice(i, i + concurrencyLimit);
     const promises = chunk.map((filePath) => {
       return new Promise((resolve) => {
-        exec(
-          `"${ffprobePath}" -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`,
+        execFile(
+          ffprobePath,
+          [
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            filePath,
+          ],
           (error, stdout) => {
             if (error) {
               console.error(`Error getting duration for ${filePath}:`, error);
