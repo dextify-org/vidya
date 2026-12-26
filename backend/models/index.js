@@ -156,67 +156,78 @@ const transformWatchtimeData = (data, maxCategories = 5) => {
 
   return result;
 };
+// Sequelize's findOrCreate opens a transaction on a second connection, which
+// makes concurrent progress updates fail with SQLITE_BUSY. The updates of a user
+// run one after another instead, which also rules out duplicate rows.
+const pendingUpdates = new Map();
+const inUserQueue = (userId, update) => {
+  const previous = pendingUpdates.get(userId) || Promise.resolve();
+  const current = previous.catch(() => {}).then(update);
+  pendingUpdates.set(userId, current);
+
+  const cleanUp = () => {
+    if (pendingUpdates.get(userId) === current) pendingUpdates.delete(userId);
+  };
+  current.then(cleanUp, cleanUp);
+  return current;
+};
+const findOrCreateRow = async (model, where, defaults = {}) =>
+  (await model.findOne({ where })) ||
+  (await model.create({ ...where, ...defaults }));
+
 const TrackingSystem = {
-  async updateWatchTime(userId, seconds, lectureId, progress, courseId) {
-    const today = new Date().toISOString().split("T")[0];
+  updateWatchTime(userId, seconds, lectureId, progress, courseId) {
+    return inUserQueue(userId, async () => {
+      const today = new Date().toISOString().split("T")[0];
 
-    const [dailyWatch] = await DailyWatch.findOrCreate({
-      where: { date: today, UserId: userId },
-      defaults: { watchTimeSeconds: 0 },
+      const dailyWatch = await findOrCreateRow(
+        DailyWatch,
+        { date: today, UserId: userId },
+        { watchTimeSeconds: 0 },
+      );
+      await dailyWatch.increment("watchTimeSeconds", { by: seconds });
+
+      const lectureProgress = await findOrCreateRow(
+        LectureProgress,
+        { LectureId: lectureId, UserId: userId, CourseId: courseId },
+        { watchTime: 0 },
+      );
+      await lectureProgress.update({
+        progress,
+        watchTime: lectureProgress.watchTime + seconds,
+      });
+
+      const courseProgress = await findOrCreateRow(CourseProgress, {
+        CourseId: courseId,
+        UserId: userId,
+      });
+      await courseProgress.update({ LectureId: lectureId, hasCompleted: false });
     });
-    await dailyWatch.increment("watchTimeSeconds", { by: seconds });
-
-    const [lectureprogresses] = await LectureProgress.findOrCreate({
-      where: {
+  },
+  setLectureComplete(userId, lectureId, courseId, hasCompleted) {
+    return inUserQueue(userId, async () => {
+      const lectureProgress = await findOrCreateRow(LectureProgress, {
         LectureId: lectureId,
         UserId: userId,
         CourseId: courseId,
-      },
-      defaults: { watchTime: 0 },
+      });
+      await lectureProgress.update({ hasCompleted, progress: 0 });
     });
-    await lectureprogresses.update({
-      progress,
-      watchTime: lectureprogresses.watchTime + seconds,
-    });
-
-    const [courseprogress] = await CourseProgress.findOrCreate({
-      where: {
-        CourseId: courseId,
-        UserId: userId,
-      },
-    });
-    courseprogress.update({ LectureId: lectureId, hasCompleted: false });
   },
-
-  async toggleLectureComplete(userId, lectureId, courseId) {
-    const [lectureprogresses] = await LectureProgress.findOrCreate({
-      where: {
-        LectureId: lectureId,
-        UserId: userId,
-        CourseId: courseId,
-      },
-    });
-    await lectureprogresses.update({ hasCompleted: true, progress: 0 });
+  toggleLectureComplete(userId, lectureId, courseId) {
+    return this.setLectureComplete(userId, lectureId, courseId, true);
   },
-  async toggleLectureNotComplete(userId, lectureId, courseId) {
-    const [lectureprogresses] = await LectureProgress.findOrCreate({
-      where: {
-        LectureId: lectureId,
-        UserId: userId,
-        CourseId: courseId,
-      },
-    });
-    await lectureprogresses.update({ hasCompleted: false, progress: 0 });
+  toggleLectureNotComplete(userId, lectureId, courseId) {
+    return this.setLectureComplete(userId, lectureId, courseId, false);
   },
-  async updateCourseProgress(UserId, CourseId, progress, hasCompleted) {
-    const [courseprogress] = await CourseProgress.findOrCreate({
-      where: {
+  updateCourseProgress(UserId, CourseId, progress, hasCompleted) {
+    return inUserQueue(UserId, async () => {
+      const courseProgress = await findOrCreateRow(CourseProgress, {
         UserId,
         CourseId,
-      },
+      });
+      await courseProgress.update({ hasCompleted, progress });
     });
-
-    await courseprogress.update({ hasCompleted, progress });
   },
   async getWatchStreak(userId) {
     const today = new Date().toISOString().split("T")[0];

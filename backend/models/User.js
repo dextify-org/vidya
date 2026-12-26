@@ -1,6 +1,6 @@
 import sequelize from "../config/database.js";
 import { DataTypes } from "sequelize";
-import crypto from "crypto";
+import { createPasswordRecord } from "../security/password.js";
 
 const User = sequelize.define("User", {
   id: {
@@ -23,13 +23,10 @@ const User = sequelize.define("User", {
     type: DataTypes.STRING(1024),
     allowNull: false,
     set(value) {
-      const salt = crypto.randomBytes(16).toString("hex");
-      const hash = crypto
-        .pbkdf2Sync(value, salt, 1000, 64, "sha512")
-        .toString("hex");
+      const record = createPasswordRecord(value);
 
-      this.setDataValue("salt", salt);
-      this.setDataValue("password", hash);
+      this.setDataValue("salt", record.salt);
+      this.setDataValue("password", record.password);
     },
     validate: {
       notEmpty: {

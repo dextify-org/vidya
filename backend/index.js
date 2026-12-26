@@ -1,12 +1,18 @@
 import express from "express";
 import sequelize from "./config/database.js";
-import crypto from "crypto";
 import cors from "cors";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import session from "express-session";
 import sessionConnect from "connect-session-sequelize";
-import { User, Server } from "./models/index.js";
+import {
+  User,
+  Server,
+  CourseFolder,
+  Course,
+  Section,
+  Lecture,
+} from "./models/index.js";
 import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
 import driveRoutes from "./routes/drive.js";
@@ -18,6 +24,7 @@ import dashboardRoutes from "./routes/dashboard.js";
 import userRoutes from "./routes/user.js";
 import searchRoutes from "./routes/search.js";
 import { populateUser } from "./middleware/owner.js";
+import { authenticateUser } from "./security/authenticate.js";
 import { promises as fsp } from "fs";
 import path from "path";
 import { ASSETS_PATH, WEB_PATH, PORT } from "./config/path.js";
@@ -117,11 +124,36 @@ const ensureServerScanColumns = async () => {
   }
 };
 
+const ensureSourceIdColumns = async () => {
+  const queryInterface = sequelize.getQueryInterface();
+
+  for (const model of [CourseFolder, Course, Section, Lecture]) {
+    const table = model.getTableName();
+    const description = await queryInterface.describeTable(table);
+    if (!description.sourceId) {
+      await queryInterface.addColumn(table, "sourceId", {
+        type: DataTypes.STRING,
+      });
+      console.log(`Added ${table}.sourceId column`);
+    }
+  }
+};
+
+// Bookmarks used to be unique per lecture instead of per user and lecture.
+// Creating the new index is left to sequelize.sync().
+const dropSharedBookmarkIndex = async () => {
+  await sequelize.query(
+    "DROP INDEX IF EXISTS `tags_and_bookmarks_lecture_id_type`",
+  );
+};
+
 const syncdb = async () => {
   await sequelize.sync({ logging: false });
   console.log("Database & tables created!");
   await ensureUserPreferences();
   await ensureServerScanColumns();
+  await ensureSourceIdColumns();
+  await dropSharedBookmarkIndex();
   const [server] = await Server.findOrCreate({
     where: { name: "VIDYA" },
     defaults: { name: "VIDYA" },
@@ -138,30 +170,12 @@ const syncdb = async () => {
         : [0],
   });
 };
-syncdb();
 
 passport.use(
   new LocalStrategy(async (username, password, done) => {
     try {
-      const user = await User.findOne({ where: { username } });
+      const user = await authenticateUser(username, password);
       if (!user) {
-        const dummySalt = crypto.randomBytes(16).toString("hex");
-        crypto.pbkdf2Sync(expressSecret, dummySalt, 1000, 64, "sha512");
-        return done(null, false, { message: "Invalid credentials" });
-      }
-      let isPasswordValid;
-      try {
-        const inputHash = crypto
-          .pbkdf2Sync(password, user.salt, 1000, 64, "sha512")
-          .toString("hex");
-        isPasswordValid = crypto.timingSafeEqual(
-          Buffer.from(inputHash),
-          Buffer.from(user.password),
-        );
-      } catch (err) {
-        return done(err);
-      }
-      if (!isPasswordValid) {
         return done(null, false, { message: "Invalid credentials" });
       }
       return done(null, user);
@@ -258,6 +272,9 @@ const shutdown = async (signal) => {
 
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+// Requests must not arrive before the tables exist and are migrated.
+await syncdb();
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

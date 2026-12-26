@@ -14,6 +14,7 @@ const Course = sequelize.define("Course", {
   description: DataTypes.TEXT,
   photo: DataTypes.STRING,
   duration: DataTypes.FLOAT,
+  sourceId: DataTypes.STRING,
 });
 
 export default Course;

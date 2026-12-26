@@ -16,6 +16,7 @@ const Lecture = sequelize.define("Lecture", {
   content: DataTypes.JSON,
   subtitles: DataTypes.JSON,
   duration: DataTypes.FLOAT,
+  sourceId: DataTypes.STRING,
 });
 
 export default Lecture;

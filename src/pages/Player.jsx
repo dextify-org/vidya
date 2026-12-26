@@ -236,19 +236,23 @@ const LectureItem = memo(
                   </button>
                   {isOpen && (
                     <div className="content-dropdown">
-                      <span>
-                        <LectureTypeIcon type={content?.[0]?.type} />
-                      </span>
-                      <a
-                        href={"/api/course/content/" + content?.[0]?.pathId}
-                        download
-                        target="_blank"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                      >
-                        {content?.[0]?.originalName}
-                      </a>
+                      {content.map((item) => (
+                        <div key={item.pathId} className="content-item">
+                          <span>
+                            <LectureTypeIcon type={item.type} />
+                          </span>
+                          <a
+                            href={"/api/course/content/" + item.pathId}
+                            download
+                            target="_blank"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                            }}
+                          >
+                            {item.originalName}
+                          </a>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>

@@ -64,18 +64,19 @@ const isAdminOrFirstStartUp = async (req, res, next) => {
 
 const isOwnerOrAdmin = (model) => async (req, res, next) => {
   try {
-    const record = await model.findByPk(req.params.id);
+    const record = await model.findByPk(req.params.id ?? req.body.id);
 
     if (!record) {
       return res.status(404).json({ error: "Not found" });
     }
 
-    if (req.user?.role === "admin" || record.userId === req.user?.id) {
+    if (req.user?.role === "admin" || record.UserId === req.user?.id) {
       return next();
     }
 
     return res.status(403).json({ error: "Access denied" });
   } catch (error) {
+    console.error(error);
     return res.status(500).json({ error: "Server error" });
   }
 };

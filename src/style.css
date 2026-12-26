@@ -1731,7 +1731,8 @@ select option {
 }
 
 .course-instructor-info {
-  height: 32.4rem;
+  display: flex;
+  min-height: 32.4rem;
   margin-bottom: 1rem;
 }
 
@@ -1739,13 +1740,12 @@ select option {
   display: flex;
   flex-direction: column;
   position: relative;
-  height: 100%;
   width: 96%;
-  margin: auto;
+  margin: 0 auto;
 }
 
 .top {
-  height: 40%;
+  flex: 0 0 12.96rem;
   background: radial-gradient(
     100% 195.79% at 0% 0%,
     rgba(255, 255, 255, 0.28) 1.29%,
@@ -1766,13 +1766,13 @@ select option {
   );
   border: 1px solid white;
   border-radius: 0 0 1rem 1rem;
-  height: 60%;
+  flex: 1 0 auto;
 }
 
 .instructor-info-image {
   position: absolute;
   left: 20%;
-  top: 38%;
+  top: 12.3rem;
   transform: translate(-50%, -50%);
   width: 15rem;
   height: 15rem;
@@ -1857,6 +1857,7 @@ select option {
 }
 
 .description {
+  overflow-wrap: anywhere;
   font-weight: 400;
   font-size: 1rem;
 }
@@ -2574,9 +2575,15 @@ video::-moz-media-controls {
   border-radius: 0.5rem;
   padding: 1rem;
   right: 0%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.content-item {
   display: flex;
   align-items: center;
-  gap: 5%;
+  gap: 0.5rem;
 }
 .content-arrow {
   width: 1rem;
@@ -3475,6 +3482,12 @@ video::-moz-media-controls {
 .html-file-container > * {
   margin-left: 1.5rem;
   margin-right: 1.5rem;
+}
+.html-file-container .file-container-iframe {
+  width: calc(100% - 3rem);
+  height: 80%;
+  background: white;
+  border-radius: 0.5rem;
 }
 .file-container-download-button:disabled,
 .file-container-action-button:disabled {
