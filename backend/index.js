@@ -1,6 +1,5 @@
 import express from "express";
 import sequelize from "./config/database.js";
-import crypto from "crypto";
 import cors from "cors";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
@@ -18,6 +17,7 @@ import dashboardRoutes from "./routes/dashboard.js";
 import userRoutes from "./routes/user.js";
 import searchRoutes from "./routes/search.js";
 import { populateUser } from "./middleware/owner.js";
+import { authenticateUser } from "./security/authenticate.js";
 import { promises as fsp } from "fs";
 import path from "path";
 import { ASSETS_PATH, WEB_PATH, PORT } from "./config/path.js";
@@ -143,25 +143,8 @@ syncdb();
 passport.use(
   new LocalStrategy(async (username, password, done) => {
     try {
-      const user = await User.findOne({ where: { username } });
+      const user = await authenticateUser(username, password);
       if (!user) {
-        const dummySalt = crypto.randomBytes(16).toString("hex");
-        crypto.pbkdf2Sync(expressSecret, dummySalt, 1000, 64, "sha512");
-        return done(null, false, { message: "Invalid credentials" });
-      }
-      let isPasswordValid;
-      try {
-        const inputHash = crypto
-          .pbkdf2Sync(password, user.salt, 1000, 64, "sha512")
-          .toString("hex");
-        isPasswordValid = crypto.timingSafeEqual(
-          Buffer.from(inputHash),
-          Buffer.from(user.password),
-        );
-      } catch (err) {
-        return done(err);
-      }
-      if (!isPasswordValid) {
         return done(null, false, { message: "Invalid credentials" });
       }
       return done(null, user);

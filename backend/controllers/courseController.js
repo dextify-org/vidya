@@ -13,6 +13,7 @@ import {
   PathFile,
 } from "../models/index.js";
 import { ffprobePath } from "../utils/transcode.js";
+import { toSafeUser } from "../security/user.js";
 const isWindows = os.platform() === "win32";
 const pathCache = {
   entries: new Map(),
@@ -802,7 +803,7 @@ const register = async (req, res) => {
 
     req.login(user, (err) => {
       if (err) return res.status(500).json({ error: "Login failed" });
-      res.json({ message: "Registration successful", user });
+      res.json({ message: "Registration successful", user: toSafeUser(user) });
     });
   } catch (error) {
     console.error(error);

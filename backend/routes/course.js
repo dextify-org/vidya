@@ -213,7 +213,7 @@ router.post("/player", isAuthenticated, async (req, res) => {
     console.error(error);
   }
 });
-const getCourseData = async (CourseId) => {
+const getCourseData = async (CourseId, UserId) => {
   try {
     const [courseone, categories, instructor] = await Promise.all([
       Course.findByPk(CourseId, {
@@ -228,7 +228,12 @@ const getCourseData = async (CourseId) => {
               attributes: ["id", "type", "order", "cleanedName", "duration"],
             },
           },
-          { model: CourseProgress, as: "courseprogresses" },
+          {
+            model: CourseProgress,
+            as: "courseprogresses",
+            where: { UserId },
+            required: false,
+          },
           { model: Category, as: "category" },
           { model: Instructor, as: "instructors" },
         ],
@@ -262,7 +267,7 @@ router.post("/individual", isAuthenticated, async (req, res) => {
   try {
     const { CourseId } = req.body;
 
-    const courseData = await getCourseData(CourseId);
+    const courseData = await getCourseData(CourseId, req.user.id);
     res.json({ ...courseData, role: req.user.role });
   } catch (error) {
     console.error(error);
