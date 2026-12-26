@@ -170,7 +170,6 @@ const syncdb = async () => {
         : [0],
   });
 };
-syncdb();
 
 passport.use(
   new LocalStrategy(async (username, password, done) => {
@@ -273,6 +272,9 @@ const shutdown = async (signal) => {
 
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+// Requests must not arrive before the tables exist and are migrated.
+await syncdb();
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
