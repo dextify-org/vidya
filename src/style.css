@@ -3476,6 +3476,12 @@ video::-moz-media-controls {
   margin-left: 1.5rem;
   margin-right: 1.5rem;
 }
+.html-file-container .file-container-iframe {
+  width: calc(100% - 3rem);
+  height: 80%;
+  background: white;
+  border-radius: 0.5rem;
+}
 .file-container-download-button:disabled,
 .file-container-action-button:disabled {
   background-color: #ccc;
