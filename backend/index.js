@@ -139,12 +139,21 @@ const ensureSourceIdColumns = async () => {
   }
 };
 
+// Bookmarks used to be unique per lecture instead of per user and lecture.
+// Creating the new index is left to sequelize.sync().
+const dropSharedBookmarkIndex = async () => {
+  await sequelize.query(
+    "DROP INDEX IF EXISTS `tags_and_bookmarks_lecture_id_type`",
+  );
+};
+
 const syncdb = async () => {
   await sequelize.sync({ logging: false });
   console.log("Database & tables created!");
   await ensureUserPreferences();
   await ensureServerScanColumns();
   await ensureSourceIdColumns();
+  await dropSharedBookmarkIndex();
   const [server] = await Server.findOrCreate({
     where: { name: "VIDYA" },
     defaults: { name: "VIDYA" },
