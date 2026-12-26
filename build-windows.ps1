@@ -15,7 +15,7 @@ $NodeExe = Join-Path $NodeDir "node.exe"
 
 # Step 0: Ensure node.exe is present (downloads Node.js 22 LTS if missing)
 if (Test-Path $NodeExe) {
-    Write-Host ">>> node.exe already present in node/ — skipping download. (Delete node\node.exe to force a fresh download.)" -ForegroundColor DarkGray
+    Write-Host ">>> node.exe already present in node/ - skipping download. (Delete node\node.exe to force a fresh download.)" -ForegroundColor DarkGray
 } else {
     Write-Host ">>> Fetching latest Node.js 22 LTS version info..." -ForegroundColor Cyan
     $releases = Invoke-RestMethod -Uri "https://nodejs.org/dist/index.json" -UseBasicParsing
@@ -44,7 +44,7 @@ if (Test-Path $NodeExe) {
     Remove-Item $zipTemp -Force -ErrorAction SilentlyContinue
     Remove-Item $extractTemp -Recurse -Force -ErrorAction SilentlyContinue
 
-    Write-Host ">>> Node.js $nodeVersion → node\node.exe" -ForegroundColor Green
+    Write-Host ">>> Node.js $nodeVersion -> node\node.exe" -ForegroundColor Green
 }
 
 # Step 1: Build frontend
