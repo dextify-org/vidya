@@ -33,6 +33,7 @@ VIDYA is a self-hosted media server built specifically for video lectures and ed
 ### Key Features
 
 - **Course Organization** — Automatically structures video files into organized courses with sections and lectures
+- **Video Transcoding** — Switch quality while watching, with hardware acceleration when your GPU supports it
 - **Progress Tracking** — Track your learning progress across courses and individual lectures
 - **Bookmarking & Tagging** — Bookmark important moments and tag content for quick access
 - **Study Dashboard** — Dedicated dashboard with daily watch statistics and learning insights
@@ -105,6 +106,31 @@ volumes:
   data:
     driver: local
 ```
+
+---
+
+## Video Transcoding
+
+VIDYA can convert videos while you watch, so lectures still play on slow connections or when a browser does not support the original format. FFmpeg is included, so there is nothing to set up.
+
+Choose a quality from the player menu:
+
+- **Direct Play** — Streams the original file without converting it
+- **Original** — Converts to H.264 at the original resolution
+- **144p to 2160p** — Converts to a smaller size, up to the resolution of the video
+- **Auto** — Picks a quality and adjusts it when playback keeps buffering
+
+Your choice is remembered for your account. Safari and iOS receive the converted video over HLS, other browsers as fragmented MP4.
+
+VIDYA tests the available hardware encoders when it starts and uses the first one that works:
+
+| System  | Hardware encoders                                 |
+| ------- | ------------------------------------------------- |
+| Windows | NVIDIA NVENC, Intel Quick Sync, AMD AMF           |
+| Linux   | NVIDIA NVENC, VA-API, Intel Quick Sync            |
+| macOS   | VideoToolbox                                      |
+
+If none is available, it uses the CPU (`libx264`), which is slower. The default Docker setup also uses the CPU.
 
 ---
 
