@@ -338,6 +338,9 @@ const Player = () => {
   const location = useLocation();
   const referalData = location.state;
   const handleNowPlaying = (lectureId) => {
+    // There is nothing after the last lecture or before the first one.
+    if (!lectureDictionary[lectureId]) return;
+
     setNowPlaying(lectureId);
 
     if (lectureDictionary[lectureId].type === "video") {
@@ -599,10 +602,16 @@ const Player = () => {
     }
 
     scrollTimeoutRef.current = setTimeout(() => {
-      if (lectureRef.current[nowPlaying]) {
-        lectureRef.current[nowPlaying].scrollIntoView({
+      // Scroll only the list: scrollIntoView would also scroll the page and
+      // push the header out of view.
+      const lecture = lectureRef.current[nowPlaying];
+      const list = lecture?.closest(".playlist-container");
+      if (list) {
+        const offset =
+          lecture.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        list.scrollBy({
+          top: offset - (list.clientHeight - lecture.offsetHeight) / 2,
           behavior: "smooth",
-          block: "center",
         });
       }
     }, 300);
@@ -668,6 +677,10 @@ const Player = () => {
             onVideoPreferenceChange={setDefVideo}
             videoDuration={lectureDictionary[nowPlaying]?.duration}
           />
+        ) : !lectureDictionary?.[nowPlaying] ? (
+          <div className="file-container select-lecture">
+            {courseData && <p>Select a lecture to start</p>}
+          </div>
         ) : (
           <FileRenderer
             fileType={lectureDictionary?.[nowPlaying]?.type}

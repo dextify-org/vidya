@@ -2224,6 +2224,10 @@ input[type="file"]::file-selector-button:hover {
   background: black;
 }
 
+.video-element::-webkit-media-text-track-container {
+  transform: translateY(calc(-1 * var(--subtitle-lift, 0px)));
+}
+
 .controls-wrapper {
   position: absolute;
   left: 0;
@@ -2560,8 +2564,11 @@ video::-moz-media-controls {
   outline: none;
   border: none;
   border-radius: 0.5rem;
-  width: 5rem;
-  height: 2rem;
+  gap: 0.3rem;
+  padding: 0.3rem 0.6rem;
+  min-width: 5rem;
+  min-height: 2rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 .content-button:hover {
@@ -2586,6 +2593,7 @@ video::-moz-media-controls {
   gap: 0.5rem;
 }
 .content-arrow {
+  flex-shrink: 0;
   width: 1rem;
   height: 1rem;
 }
@@ -3451,6 +3459,12 @@ video::-moz-media-controls {
 .file-container {
   width: 65%;
   height: 66vh;
+}
+.select-lecture {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
 }
 .file-container-download-button-container {
   text-align: center;
@@ -4328,6 +4342,38 @@ video::-moz-media-controls {
   .time-display {
     font-size: 1.5rem;
     font-weight: 500;
+  }
+  /* Keep every player control inside a narrow screen. */
+  .controls-main,
+  .controls-main .controls-left,
+  .controls-main .controls-right {
+    gap: 0.8rem;
+  }
+  .controls-main .controls-left,
+  .controls-main .control-button,
+  .controls-main .control-button > svg {
+    flex-shrink: 0;
+  }
+  .controls-main .time-display {
+    font-size: 1.25rem;
+    white-space: nowrap;
+  }
+  .controls-main .quality-button-label,
+  .controls-main .playback-speed {
+    font-size: 1.3rem;
+  }
+  .controls-main .playback-speed {
+    min-width: 2rem;
+  }
+  .controls-main .controls-right,
+  .controls-main .quality-container,
+  .controls-main .control-button.quality {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .controls-main .quality-button-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .lecture-time {
