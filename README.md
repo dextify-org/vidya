@@ -15,7 +15,7 @@
 
 <p align="center">
 <img alt="License" src="https://img.shields.io/badge/license-GPLv3-blue.svg">
-<img alt="Version" src="https://img.shields.io/badge/version-1.2.0-green.svg">
+<img alt="Version" src="https://img.shields.io/badge/version-1.2.1-green.svg">
 <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Docker-lightgrey.svg">
 </p>
 
@@ -264,7 +264,7 @@ Download from [nodejs.org](https://nodejs.org/en/download/) — use the Windows 
 & "C:\Program Files (x86)\NSIS\makensis.exe" installer.nsi
 ```
 
-The installer version comes from the `APPVERSION` fallback in `installer.nsi`; pass `/DAPPVERSION=<version>` to override it (e.g. `/DAPPVERSION=1.2.0`) so it matches `package.json`.
+The installer version comes from the `APPVERSION` fallback in `installer.nsi`; pass `/DAPPVERSION=<version>` to override it (e.g. `/DAPPVERSION=1.2.1`) so it matches `package.json`.
 
 This produces `VIDYA-x64.exe` — a full Windows installer that:
 

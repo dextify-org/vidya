@@ -1,6 +1,6 @@
 {
   "name": "vidya-server",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "VIDYA Media Server Backend",
   "main": "index.js",
   "type": "module",

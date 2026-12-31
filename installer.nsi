@@ -6,7 +6,7 @@
 ; (makensis /DAPPVERSION=<version> installer.nsi). The fallback below is used
 ; for manual builds - keep it in sync with "version" in package.json.
 !ifndef APPVERSION
-  !define APPVERSION "1.2.0"
+  !define APPVERSION "1.2.1"
 !endif
 !define APPNAME "VIDYA"
 !define PUBLISHER "DEXTIFY"
