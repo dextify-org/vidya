@@ -6,22 +6,29 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "node --watch index.js"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "connect-session-sequelize": "^7.1.7",
     "cors": "^2.8.5",
-    "express": "^4.19.2",
+    "express": "^4.22.3",
     "express-session": "^1.18.1",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
-    "nodemon": "^1.19.4",
+    "multer": "^2.5.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "sequelize": "^6.37.8",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "sqlite3": "^6.0.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "overrides": {
+    "node-gyp": "^13.2.0",
+    "tar": "^8.2.3",
+    "uuid": "^11.1.1"
   }
 }

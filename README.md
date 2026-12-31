@@ -140,7 +140,7 @@ If none is available, it uses the CPU (`libx264`), which is slower. The default 
 
 | Tool         | Version | Required For                    |
 | ------------ | ------- | ------------------------------- |
-| **Node.js**  | 20+     | Frontend & Backend              |
+| **Node.js**  | 22.12+  | Frontend & Backend              |
 | **npm**      | 9+      | Dependency management           |
 | **NSIS**     | 3.x     | Windows installer (optional)    |
 | **.NET SDK** | 6.0     | Tray app from source (optional) |
@@ -183,7 +183,7 @@ The `build-windows.ps1` script automates the entire Windows build process:
 **Requirements:**
 
 - [NSIS](https://nsis.sourceforge.io/Download) installed at `C:\Program Files (x86)\NSIS\` or `C:\Program Files\NSIS\`
-- Node.js 20+ and npm on your PATH
+- Node.js 22.12+ and npm on your PATH
 - The `tray/` folder must contain pre-built tray app binaries (see [Tray App](#tray-app-windows-system-tray) section below)
 
 ---
@@ -252,7 +252,7 @@ The `node/` folder must contain a Windows x64 Node.js binary:
 
 ```
 node/
-└── node.exe    # Node.js v20 Windows x64 binary
+└── node.exe    # Node.js v22 Windows x64 binary
 ```
 
 Download from [nodejs.org](https://nodejs.org/en/download/) — use the Windows Binary (.zip) for x64, extract `node.exe`, and place it in the `node/` folder.
@@ -465,7 +465,7 @@ npm run dev
 This starts:
 
 - **Frontend** at `http://localhost:3000` (with hot reload)
-- **Backend** at `http://localhost:31415` (with nodemon auto-restart)
+- **Backend** at `http://localhost:31415` (restarts automatically when you change a file)
 
 The frontend proxies API requests to the backend via the `proxy` field in `package.json`.
 
@@ -478,7 +478,7 @@ npm run start
 # Backend only
 npm run server
 
-# Backend in dev mode (with nodemon)
+# Backend in dev mode (restarts on changes)
 npm run dev-server
 ```
 
