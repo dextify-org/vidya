@@ -1,6 +1,6 @@
 services:
   vidya:
-    image: ghcr.io/dextify/vidya:latest
+    image: ghcr.io/dextify-org/vidya:latest
     container_name: vidya
     ports:
       - "31415:31415"
