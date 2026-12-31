@@ -245,6 +245,11 @@ FunctionEnd
 Section "Install"
   SetOutPath "$INSTDIR"
   
+  ; Remove old program files first, so packages dropped in this version do not
+  ; stay behind after an upgrade. User data is kept in $LOCALAPPDATA.
+  RMDir /r "$INSTDIR\app\node_modules"
+  RMDir /r "$INSTDIR\build"
+
   CreateDirectory "$INSTDIR\app"
   
   SetOutPath "$INSTDIR\node"
